@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/adminAuth";
-import { getAgeBracket } from "@/lib/asrsScoring";
+import { getAgeBracket, isRecordPrimaryForStudy } from "@/lib/asrsScoring";
 import { checkFirebaseEnv, getAdminFirestore } from "@/lib/firebaseAdmin";
 
-export async function GET() {
+export async function GET(request) {
   try {
     const authed = await isAdminAuthenticated();
     if (!authed) {
@@ -19,6 +19,9 @@ export async function GET() {
         { status: 503 }
       );
     }
+
+    const { searchParams } = new URL(request.url);
+    const includeRepeats = searchParams.get("includeRepeats") === "true";
 
     const db = getAdminFirestore();
 
@@ -40,21 +43,23 @@ export async function GET() {
     }
 
     const completed = screenings.filter((r) => r.status === "completed");
-    const publicCompleted = completed.filter((r) => r.entryOrigin === "public");
-    const adminOfflineCompleted = completed.filter(
+    const primaryCompleted = completed.filter(isRecordPrimaryForStudy);
+    const analysisSet = includeRepeats ? completed : primaryCompleted;
+
+    const publicCompleted = analysisSet.filter(
+      (r) => r.entryOrigin === "public"
+    );
+    const adminOfflineCompleted = analysisSet.filter(
       (r) => r.entryOrigin === "admin_offline"
     );
-    const publicInProgress = screenings.filter(
-      (r) => r.entryOrigin === "public" && r.status !== "completed"
-    );
 
-    const partAPositiveCount = completed.filter(
+    const partAPositiveCount = analysisSet.filter(
       (r) => r.scores?.isPartAPositive === true
     ).length;
 
     const partAPrevalenceRate =
-      completed.length > 0
-        ? Math.round((partAPositiveCount / completed.length) * 1000) / 10
+      analysisSet.length > 0
+        ? Math.round((partAPositiveCount / analysisSet.length) * 1000) / 10
         : 0;
 
     const ageBrackets = {
@@ -64,12 +69,12 @@ export async function GET() {
       Other: 0,
     };
 
-    for (const r of completed) {
+    for (const r of analysisSet) {
       const bracket = getAgeBracket(r.demographics?.age);
       ageBrackets[bracket] = (ageBrackets[bracket] || 0) + 1;
     }
 
-    // Group public entries by ipThreadId
+    // Group completed public entries by ipThreadId
     const threadsById = new Map();
     for (const item of screenings) {
       if (item.entryOrigin !== "public") continue;
@@ -84,7 +89,10 @@ export async function GET() {
           attempts: [],
         });
       }
-      threadsById.get(tid).attempts.push(item);
+      threadsById.get(tid).attempts.push({
+        ...item,
+        isPrimaryForStudy: isRecordPrimaryForStudy(item),
+      });
     }
 
     const publicThreads = Array.from(threadsById.values())
@@ -113,10 +121,16 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       summary: {
-        totalCompleted: completed.length,
+        includeRepeats,
+        totalCompleted: analysisSet.length,
+        primaryCompletedCount: primaryCompleted.length,
+        allCompletedCount: completed.length,
+        repeatAttemptCount: Math.max(
+          0,
+          completed.length - primaryCompleted.length
+        ),
         publicCompletedCount: publicCompleted.length,
         adminOfflineCount: adminOfflineCompleted.length,
-        publicInProgressCount: publicInProgress.length,
         uniqueIpThreadCount: publicThreads.length,
         partAPositiveCount,
         partAPrevalenceRate,
@@ -133,4 +147,3 @@ export async function GET() {
     );
   }
 }
-

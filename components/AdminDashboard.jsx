@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, Network, Users } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import OfflineEntryForm from "./OfflineEntryForm";
 import AdminHeader from "./admin/AdminHeader";
 import AdminLoginCard from "./admin/AdminLoginCard";
@@ -18,6 +19,7 @@ export default function AdminDashboard({ initialAuthenticated }) {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState("overview");
+  const [includeRepeats, setIncludeRepeats] = useState(false);
   const [dataset, setDataset] = useState(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState(null);
@@ -26,7 +28,10 @@ export default function AdminDashboard({ initialAuthenticated }) {
     setIsLoadingData(true);
     setDataError(null);
     try {
-      const response = await fetch("/api/admin/dataset", { cache: "no-store" });
+      const response = await fetch(
+        `/api/admin/dataset?includeRepeats=${includeRepeats}`,
+        { cache: "no-store" }
+      );
       if (response.status === 401) {
         setAuthenticated(false);
         return;
@@ -42,7 +47,7 @@ export default function AdminDashboard({ initialAuthenticated }) {
     } finally {
       setIsLoadingData(false);
     }
-  }, []);
+  }, [includeRepeats]);
 
   useEffect(() => {
     if (authenticated) {
@@ -121,23 +126,57 @@ export default function AdminDashboard({ initialAuthenticated }) {
         onRefresh={loadDataset}
         isRefreshing={isLoadingData}
         onLogout={handleLogout}
+        includeRepeats={includeRepeats}
       />
 
-      <TabsList className="mb-6">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <TabsTrigger
-              key={tab.id}
-              active={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <Icon className="h-4 w-4" />
-              {tab.label}
-            </TabsTrigger>
-          );
-        })}
-      </TabsList>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <TabsList>
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <TabsTrigger
+                key={tab.id}
+                active={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+
+        <div
+          role="group"
+          aria-label="Research sample filter"
+          className="inline-flex items-center rounded-full bg-white p-1 shadow-xs ring-1 ring-slate-200/80"
+        >
+          <button
+            type="button"
+            onClick={() => setIncludeRepeats(false)}
+            className={cn(
+              "rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
+              !includeRepeats
+                ? "bg-[#1A73E8] text-white"
+                : "text-slate-600 hover:text-slate-900"
+            )}
+          >
+            Primary Only
+          </button>
+          <button
+            type="button"
+            onClick={() => setIncludeRepeats(true)}
+            className={cn(
+              "rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
+              includeRepeats
+                ? "bg-[#1A73E8] text-white"
+                : "text-slate-600 hover:text-slate-900"
+            )}
+          >
+            Include Repeats
+          </button>
+        </div>
+      </div>
 
       {dataError && (
         <Alert variant="destructive" className="mb-6 px-5 py-4">

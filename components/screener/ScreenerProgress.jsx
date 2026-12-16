@@ -6,7 +6,7 @@ export default function ScreenerProgress({
   currentStep,
   totalSteps,
   progressPercent,
-  saveStatus,
+  onStartOver,
 }) {
   return (
     <header className="mb-4 space-y-2.5 px-1">
@@ -16,14 +16,14 @@ export default function ScreenerProgress({
         </span>
 
         <div className="flex items-center gap-3">
-          {saveStatus === "saving" && (
-            <span className="text-[#1967D2]">Saving...</span>
-          )}
-          {saveStatus === "saved" && (
-            <span className="text-slate-500">Saved</span>
-          )}
-          {saveStatus === "error" && (
-            <span className="text-rose-600">Save paused</span>
+          {onStartOver && (
+            <button
+              type="button"
+              onClick={onStartOver}
+              className="text-slate-400 transition hover:text-slate-700 hover:underline underline-offset-2"
+            >
+              Start over
+            </button>
           )}
           <span className="tabular-nums">{progressPercent}%</span>
         </div>
@@ -33,4 +33,3 @@ export default function ScreenerProgress({
     </header>
   );
 }
-

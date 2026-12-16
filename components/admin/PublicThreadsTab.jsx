@@ -47,12 +47,12 @@ export default function PublicThreadsTab({ publicThreads }) {
               <TableHeader>
                 <tr>
                   <TableHead>Attempt</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Dataset Role</TableHead>
                   <TableHead>Profile</TableHead>
                   <TableHead>Part A</TableHead>
                   <TableHead>Inatt / Hyper</TableHead>
                   <TableHead>Total</TableHead>
-                  <TableHead className="pr-0">Updated</TableHead>
+                  <TableHead className="pr-0">Completed</TableHead>
                 </tr>
               </TableHeader>
               <TableBody>
@@ -76,13 +76,9 @@ export default function PublicThreadsTab({ publicThreads }) {
                       </TableCell>
                       <TableCell>
                         <Badge
-                          variant={
-                            att.status === "completed" ? "success" : "secondary"
-                          }
+                          variant={att.isPrimaryForStudy ? "success" : "outline"}
                         >
-                          {att.status === "completed"
-                            ? "Completed"
-                            : `In progress (${att.scores?.answeredCount || 0}/18)`}
+                          {att.isPrimaryForStudy ? "Primary" : "Repeat run"}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -133,4 +129,3 @@ export default function PublicThreadsTab({ publicThreads }) {
     </div>
   );
 }
-

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/adminAuth";
-import { getAgeBracket } from "@/lib/asrsScoring";
+import { getAgeBracket, isRecordPrimaryForStudy } from "@/lib/asrsScoring";
 import { checkFirebaseEnv, getAdminFirestore } from "@/lib/firebaseAdmin";
 import { escapeCsvCell } from "@/lib/validation";
 
-export async function GET() {
+export async function GET(request) {
   try {
     const authed = await isAdminAuthenticated();
     if (!authed) {
@@ -21,17 +21,24 @@ export async function GET() {
       );
     }
 
+    const { searchParams } = new URL(request.url);
+    const primaryOnly = searchParams.get("primaryOnly") !== "false";
+
     const db = getAdminFirestore();
     const snap = await db
       .collection("screenings")
       .where("status", "==", "completed")
       .get();
 
-    const records = snap.docs
+    let records = snap.docs
       .map((doc) => doc.data())
       .sort((a, b) =>
         String(a.createdAt || "").localeCompare(String(b.createdAt || ""))
       );
+
+    if (primaryOnly) {
+      records = records.filter(isRecordPrimaryForStudy);
+    }
 
     const itemHeaders = Array.from({ length: 18 }, (_, i) => `q${i + 1}`);
     const headers = [
@@ -41,6 +48,7 @@ export async function GET() {
       "batchLabel",
       "ipThreadId",
       "attemptNumber",
+      "isPrimaryForStudy",
       "status",
       "createdAt",
       "completedAt",
@@ -73,6 +81,7 @@ export async function GET() {
         r.batchLabel || "",
         r.ipThreadId || "",
         r.attemptNumber ?? "",
+        isRecordPrimaryForStudy(r),
         r.status,
         r.createdAt || "",
         r.completedAt || "",
@@ -96,12 +105,13 @@ export async function GET() {
 
     const csvContent = lines.join("\r\n");
     const dateStamp = new Date().toISOString().slice(0, 10);
+    const scopeLabel = primaryOnly ? "primary" : "all";
 
     return new NextResponse(csvContent, {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="asrs-v1-research-dataset-${dateStamp}.csv"`,
+        "Content-Disposition": `attachment; filename="asrs-v1-research-${scopeLabel}-${dateStamp}.csv"`,
         "Cache-Control": "no-store",
       },
     });
@@ -113,4 +123,3 @@ export async function GET() {
     );
   }
 }
-

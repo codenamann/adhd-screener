@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ASRS_QUESTIONS } from "@/lib/asrsQuestions";
-import { useDebouncedSave } from "@/hooks/useDebouncedSave";
-import { Alert } from "@/components/ui/alert";
+import {
+  clearActiveDraft,
+  createClientAttemptId,
+  loadActiveDraft,
+  saveActiveDraft,
+} from "@/lib/draftStorage";
 import { Card, CardContent } from "@/components/ui/card";
 import AsrsQuestionCard from "./screener/AsrsQuestionCard";
 import ScreenerProgress from "./screener/ScreenerProgress";
@@ -26,6 +30,7 @@ const INITIAL_DEMOGRAPHICS = {
 };
 
 export default function PublicScreener() {
+  const [isHydrated, setIsHydrated] = useState(false);
   const [screen, setScreen] = useState("welcome"); // "welcome" | "questions" | "results"
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -33,35 +38,12 @@ export default function PublicScreener() {
   const [demographics, setDemographics] = useState(INITIAL_DEMOGRAPHICS);
   const [answers, setAnswers] = useState({});
 
-  const [isStarting, setIsStarting] = useState(false);
-  const [startError, setStartError] = useState(null);
   const [stepError, setStepError] = useState(null);
+  const [submitStatus, setSubmitStatus] = useState("idle"); // "idle" | "submitting" | "saved" | "error"
+  const [submitError, setSubmitError] = useState(null);
   const [preferredLanguage, setPreferredLanguage] = useState("en");
 
-  useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem(LANGUAGE_STORAGE_KEY);
-      if (saved === "en" || saved === "hi") {
-        setPreferredLanguage(saved);
-      }
-    } catch {
-      // Ignore storage access restrictions
-    }
-  }, []);
-
-  const handleLanguageChange = (lang) => {
-    const next = lang === "hi" ? "hi" : "en";
-    setPreferredLanguage(next);
-    try {
-      window.sessionStorage.setItem(LANGUAGE_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage access restrictions
-    }
-  };
-
   const autoAdvanceTimerRef = useRef(null);
-  const { saveStatus, saveError, scheduleSave, flushSave, clearTimers } =
-    useDebouncedSave(attemptId);
 
   const clearAutoAdvance = () => {
     if (autoAdvanceTimerRef.current) {
@@ -70,45 +52,112 @@ export default function PublicScreener() {
     }
   };
 
-  const handleStartCheck = async () => {
-    if (isStarting) return;
-    setIsStarting(true);
-    setStartError(null);
-    clearAutoAdvance();
-    clearTimers();
+  useEffect(() => () => clearAutoAdvance(), []);
 
+  // Hydrate preferred language and any active in-progress draft from localStorage
+  useEffect(() => {
     try {
-      const response = await fetch("/api/screenings/start", { method: "POST" });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok || !data?.attemptId) {
-        setStartError(
-          data?.error ||
-            "Unable to start a new check right now. Please try again shortly."
-        );
-        setIsStarting(false);
-        return;
+      const savedLang = window.sessionStorage.getItem(LANGUAGE_STORAGE_KEY);
+      if (savedLang === "en" || savedLang === "hi") {
+        setPreferredLanguage(savedLang);
       }
-
-      setAttemptId(data.attemptId);
-      setDemographics(INITIAL_DEMOGRAPHICS);
-      setAnswers({});
-      setStepIndex(0);
-      setStepError(null);
-      setScreen("questions");
     } catch {
-      setStartError(
-        "Network error while connecting to the study server. Please try again."
-      );
-    } finally {
-      setIsStarting(false);
+      // Ignore storage access errors
     }
+
+    const draft = loadActiveDraft();
+    if (draft) {
+      setAttemptId(draft.attemptId);
+      setDemographics(draft.demographics);
+      setAnswers(draft.answers);
+      setStepIndex(draft.stepIndex);
+      setScreen("questions");
+    }
+
+    setIsHydrated(true);
+  }, []);
+
+  // Auto-save in-progress draft locally on every step, profile, or answer change
+  useEffect(() => {
+    if (!isHydrated || screen !== "questions" || !attemptId) return;
+    saveActiveDraft({
+      attemptId,
+      stepIndex,
+      demographics,
+      answers,
+    });
+  }, [isHydrated, screen, attemptId, stepIndex, demographics, answers]);
+
+  const handleLanguageChange = (lang) => {
+    const next = lang === "hi" ? "hi" : "en";
+    setPreferredLanguage(next);
+    try {
+      window.sessionStorage.setItem(LANGUAGE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
+  const submitCompletedScreening = useCallback(
+    async (payload) => {
+      setSubmitStatus("submitting");
+      setSubmitError(null);
+
+      try {
+        const response = await fetch("/api/screenings/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setSubmitStatus("error");
+          setSubmitError(
+            data?.error || "Unable to save your response to the research server."
+          );
+          return;
+        }
+        setSubmitStatus("saved");
+      } catch {
+        setSubmitStatus("error");
+        setSubmitError("Network error while saving your completed check.");
+      }
+    },
+    []
+  );
+
+  const handleStartCheck = () => {
+    clearAutoAdvance();
+    clearActiveDraft();
+    const freshAttemptId = createClientAttemptId();
+    setAttemptId(freshAttemptId);
+    setDemographics(INITIAL_DEMOGRAPHICS);
+    setAnswers({});
+    setStepIndex(0);
+    setStepError(null);
+    setSubmitStatus("idle");
+    setSubmitError(null);
+    setScreen("questions");
+  };
+
+  const handleStartOver = () => {
+    clearAutoAdvance();
+    clearActiveDraft();
+    setAttemptId(null);
+    setDemographics(INITIAL_DEMOGRAPHICS);
+    setAnswers({});
+    setStepIndex(0);
+    setStepError(null);
+    setSubmitStatus("idle");
+    setSubmitError(null);
+    setScreen("welcome");
   };
 
   const handleBack = () => {
     clearAutoAdvance();
     setStepError(null);
     if (stepIndex === 0) {
+      clearActiveDraft();
       setScreen("welcome");
       return;
     }
@@ -119,7 +168,6 @@ export default function PublicScreener() {
     setStepError(null);
 
     if (stepIndex === 0) {
-      scheduleSave({ demographics: { name: demographics.name.trim() || null } });
       setStepIndex(1);
       return;
     }
@@ -127,15 +175,13 @@ export default function PublicScreener() {
     if (stepIndex === 1) {
       const parsedAge = Number(demographics.age);
       if (
-        demographics.age === "" ||
         !Number.isInteger(parsedAge) ||
         parsedAge < 13 ||
         parsedAge > 60
       ) {
-        setStepError("Please enter a valid age between 13 and 60.");
+        setStepError("Please select a valid age between 13 and 60.");
         return;
       }
-      scheduleSave({ demographics: { age: parsedAge } });
       setStepIndex(2);
       return;
     }
@@ -145,7 +191,6 @@ export default function PublicScreener() {
         setStepError("Please select an option to continue.");
         return;
       }
-      scheduleSave({ demographics: { gender: demographics.gender } });
       setStepIndex(3);
       return;
     }
@@ -155,7 +200,6 @@ export default function PublicScreener() {
         setStepError("Please select your current stage to continue.");
         return;
       }
-      scheduleSave({ demographics: { stage: demographics.stage } });
       setStepIndex(4);
     }
   };
@@ -163,7 +207,6 @@ export default function PublicScreener() {
   const handleSkipName = () => {
     setStepError(null);
     setDemographics((prev) => ({ ...prev, name: "" }));
-    scheduleSave({ demographics: { name: null } });
     setStepIndex(1);
   };
 
@@ -172,7 +215,6 @@ export default function PublicScreener() {
     const parsed = Number(val);
     if (Number.isInteger(parsed) && parsed >= 14 && parsed <= 45) {
       setDemographics((prev) => ({ ...prev, age: parsed }));
-      scheduleSave({ demographics: { age: parsed } });
     }
   };
 
@@ -180,10 +222,22 @@ export default function PublicScreener() {
     setStepError(null);
     clearAutoAdvance();
     setDemographics((prev) => ({ ...prev, [field]: value }));
-    scheduleSave({ demographics: { [field]: value } });
     autoAdvanceTimerRef.current = setTimeout(() => {
       setStepIndex(nextStep);
     }, 180);
+  };
+
+  const completeAndSubmit = (finalAnswers) => {
+    clearActiveDraft();
+    setScreen("results");
+    submitCompletedScreening({
+      attemptId,
+      demographics: {
+        ...demographics,
+        name: demographics.name.trim() || null,
+      },
+      answers: finalAnswers,
+    });
   };
 
   const handleSelectAsrsOption = (questionId, value) => {
@@ -191,16 +245,14 @@ export default function PublicScreener() {
     clearAutoAdvance();
 
     const key = String(questionId);
-    setAnswers((prev) => ({ ...prev, [key]: value }));
+    const nextAnswers = { ...answers, [key]: value };
+    setAnswers(nextAnswers);
 
     if (questionId === ASRS_QUESTIONS.length) {
-      scheduleSave({ answers: { [key]: value }, markCompleted: true });
       autoAdvanceTimerRef.current = setTimeout(() => {
-        flushSave({ answers: { [key]: value }, markCompleted: true });
-        setScreen("results");
-      }, 220);
+        completeAndSubmit(nextAnswers);
+      }, 200);
     } else {
-      scheduleSave({ answers: { [key]: value } });
       autoAdvanceTimerRef.current = setTimeout(() => {
         setStepIndex((prev) => Math.min(TOTAL_STEPS - 1, prev + 1));
       }, 180);
@@ -218,8 +270,7 @@ export default function PublicScreener() {
       return;
     }
     if (question.id === ASRS_QUESTIONS.length) {
-      flushSave({ markCompleted: true });
-      setScreen("results");
+      completeAndSubmit(answers);
     } else {
       setStepIndex((prev) => Math.min(TOTAL_STEPS - 1, prev + 1));
     }
@@ -237,6 +288,12 @@ export default function PublicScreener() {
       ? ASRS_QUESTIONS[stepIndex - PROFILE_STEPS_COUNT]
       : null;
 
+  if (!isHydrated) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 py-4 sm:px-6 sm:py-6" />
+    );
+  }
+
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 py-4 sm:px-6 sm:py-6">
       <div className="flex flex-1 flex-col justify-center py-1">
@@ -245,16 +302,12 @@ export default function PublicScreener() {
             currentStep={stepIndex + 1}
             totalSteps={TOTAL_STEPS}
             progressPercent={progressPercent}
-            saveStatus={saveStatus}
+            onStartOver={handleStartOver}
           />
         )}
 
         {screen === "welcome" && (
-          <WelcomeCard
-            onStart={handleStartCheck}
-            isStarting={isStarting}
-            error={startError}
-          />
+          <WelcomeCard onStart={handleStartCheck} isStarting={false} />
         )}
 
         {screen === "questions" && (
@@ -263,10 +316,9 @@ export default function PublicScreener() {
               {stepIndex === 0 && (
                 <NameStep
                   value={demographics.name}
-                  onChange={(val) => {
-                    setDemographics((prev) => ({ ...prev, name: val }));
-                    scheduleSave({ demographics: { name: val.trim() || null } });
-                  }}
+                  onChange={(val) =>
+                    setDemographics((prev) => ({ ...prev, name: val }))
+                  }
                   onSkip={handleSkipName}
                   onNext={validateAndAdvanceProfile}
                 />
@@ -319,12 +371,6 @@ export default function PublicScreener() {
                   onLanguageChange={handleLanguageChange}
                 />
               )}
-
-              {saveStatus === "error" && saveError && (
-                <Alert variant="destructive" className="mt-4 py-2.5 text-xs">
-                  {saveError}
-                </Alert>
-              )}
             </CardContent>
           </Card>
         )}
@@ -334,9 +380,18 @@ export default function PublicScreener() {
             answers={answers}
             demographics={demographics}
             onRetake={handleStartCheck}
-            isRestarting={isStarting}
-            saveStatus={saveStatus}
-            saveError={saveError}
+            submitStatus={submitStatus}
+            submitError={submitError}
+            onRetrySubmit={() =>
+              submitCompletedScreening({
+                attemptId,
+                demographics: {
+                  ...demographics,
+                  name: demographics.name.trim() || null,
+                },
+                answers,
+              })
+            }
           />
         )}
       </div>

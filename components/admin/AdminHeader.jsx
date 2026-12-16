@@ -4,7 +4,16 @@ import { Download, LogOut, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-export default function AdminHeader({ onRefresh, isRefreshing, onLogout }) {
+export default function AdminHeader({
+  onRefresh,
+  isRefreshing,
+  onLogout,
+  includeRepeats,
+}) {
+  const exportHref = includeRepeats
+    ? "/api/admin/export?primaryOnly=false"
+    : "/api/admin/export?primaryOnly=true";
+
   return (
     <Card className="mb-6">
       <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
@@ -31,11 +40,11 @@ export default function AdminHeader({ onRefresh, isRefreshing, onLogout }) {
           </Button>
 
           <a
-            href="/api/admin/export"
+            href={exportHref}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs transition hover:bg-[#1557B0] active:scale-[0.98]"
           >
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            {includeRepeats ? "Export All CSV" : "Export Primary CSV"}
           </a>
 
           <Button variant="destructive" size="sm" onClick={onLogout}>
@@ -47,4 +56,3 @@ export default function AdminHeader({ onRefresh, isRefreshing, onLogout }) {
     </Card>
   );
 }
-

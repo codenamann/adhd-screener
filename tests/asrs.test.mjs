@@ -12,6 +12,7 @@ import {
   computeAsrsScores,
   getAgeBracket,
   getFrequencyLabel,
+  isRecordPrimaryForStudy,
   normalizeAnswers,
 } from "../lib/asrsScoring.js";
 import {
@@ -118,6 +119,25 @@ test("getFrequencyLabel maps subscale totals to clear frequency buckets", () => 
   assert.equal(getFrequencyLabel(18, 36), "Sometimes");
   assert.equal(getFrequencyLabel(24, 36), "Often");
   assert.equal(getFrequencyLabel(32, 36), "Very Often");
+});
+
+test("isRecordPrimaryForStudy prioritizes attempt #1 and admin_offline records", () => {
+  assert.equal(
+    isRecordPrimaryForStudy({ entryOrigin: "public", attemptNumber: 1, isPrimaryForStudy: true }),
+    true
+  );
+  assert.equal(
+    isRecordPrimaryForStudy({ entryOrigin: "public", attemptNumber: 2, isPrimaryForStudy: false }),
+    false
+  );
+  assert.equal(
+    isRecordPrimaryForStudy({ entryOrigin: "public", attemptNumber: 3 }),
+    false
+  );
+  assert.equal(
+    isRecordPrimaryForStudy({ entryOrigin: "admin_offline" }),
+    true
+  );
 });
 
 test("getAgeBracket categorizes cohorts accurately", () => {

@@ -19,16 +19,18 @@ function StatCard({ label, value, subtext, valueClassName = "text-slate-900" }) 
 }
 
 export default function SummaryCards({ summary }) {
+  const completedSubtext = summary
+    ? summary.includeRepeats
+      ? `${summary.primaryCompletedCount} primary · ${summary.repeatAttemptCount} repeat`
+      : `${summary.repeatAttemptCount} repeat run(s) excluded`
+    : "Loading...";
+
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard
-        label="Completed Responses"
+        label={summary?.includeRepeats ? "All Completed" : "Primary Sample"}
         value={summary ? summary.totalCompleted : "—"}
-        subtext={
-          summary
-            ? `${summary.publicInProgressCount} public in-progress`
-            : "Loading..."
-        }
+        subtext={completedSubtext}
       />
 
       <StatCard
@@ -51,7 +53,7 @@ export default function SummaryCards({ summary }) {
         valueClassName="text-[#1967D2]"
         subtext={
           summary
-            ? `${summary.partAPositiveCount} of ${summary.totalCompleted} completed`
+            ? `${summary.partAPositiveCount} of ${summary.totalCompleted} responses`
             : "Loading..."
         }
       />
@@ -83,4 +85,3 @@ export default function SummaryCards({ summary }) {
     </div>
   );
 }
-

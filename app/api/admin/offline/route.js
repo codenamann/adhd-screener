@@ -89,6 +89,7 @@ export async function POST(request) {
         entryOrigin: "admin_offline",
         ipThreadId: null,
         attemptNumber: null,
+        isPrimaryForStudy: true,
         offlineParticipantNumber,
         batchLabel,
         status: "completed",

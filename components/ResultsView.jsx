@@ -12,9 +12,9 @@ export default function ResultsView({
   answers,
   demographics,
   onRetake,
-  isRestarting,
-  saveStatus,
-  saveError,
+  submitStatus,
+  submitError,
+  onRetrySubmit,
 }) {
   const scores = computeAsrsScores(answers);
   const displayName = demographics?.name?.trim();
@@ -25,20 +25,31 @@ export default function ResultsView({
       <SubscaleProfileCard scores={scores} />
       <DisclaimerCard />
 
-      {saveStatus === "error" && saveError && (
-        <Alert variant="destructive" className="text-xs">
-          Note: {saveError} Your summary above was still calculated accurately.
+      {submitStatus === "error" && submitError && (
+        <Alert
+          variant="destructive"
+          className="flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <span>
+            Note: {submitError} Your summary above was still calculated
+            accurately.
+          </span>
+          {onRetrySubmit && (
+            <button
+              type="button"
+              onClick={onRetrySubmit}
+              className="font-semibold underline underline-offset-2"
+            >
+              Retry save
+            </button>
+          )}
         </Alert>
       )}
 
       <div className="flex justify-end pt-1">
-        <Button
-          onClick={onRetake}
-          disabled={isRestarting}
-          className="w-full sm:w-auto"
-        >
+        <Button onClick={onRetake} className="w-full sm:w-auto">
           <RotateCcw className="h-4 w-4" />
-          {isRestarting ? "Starting fresh..." : "Retake Check"}
+          Retake Check
         </Button>
       </div>
     </div>

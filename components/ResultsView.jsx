@@ -20,15 +20,14 @@ export default function ResultsView({
   const displayName = demographics?.name?.trim();
 
   return (
-    <div className="animate-step-in space-y-5">
+    <div className="animate-step-in space-y-4">
       <SummaryCard scores={scores} displayName={displayName} />
       <SubscaleProfileCard scores={scores} />
       <DisclaimerCard />
 
       {saveStatus === "error" && saveError && (
-        <Alert variant="destructive">
-          Note: {saveError} Your results above were still calculated accurately
-          on this screen.
+        <Alert variant="destructive" className="text-xs">
+          Note: {saveError} Your summary above was still calculated accurately.
         </Alert>
       )}
 

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  ASRS_OPTIONS,
   ASRS_QUESTIONS,
   HYPERACTIVITY_ITEMS,
   INATTENTION_ITEMS,
@@ -10,6 +11,7 @@ import {
   areAllQuestionsAnswered,
   computeAsrsScores,
   getAgeBracket,
+  getFrequencyLabel,
   normalizeAnswers,
 } from "../lib/asrsScoring.js";
 import {
@@ -41,6 +43,17 @@ test("ASRS-v1.1 question bank has 18 items with exact official Part A/B threshol
   for (const id of [9, 12, 16, 18]) {
     const item = ASRS_QUESTIONS.find((q) => q.id === id);
     assert.equal(item.threshold, 2, `Item ${id} should have threshold 2`);
+  }
+
+  // Verify bilingual translations and student examples on all 18 items & 5 options
+  assert.equal(ASRS_OPTIONS.length, 5);
+  for (const opt of ASRS_OPTIONS) {
+    assert.ok(opt.labelHi?.trim().length > 0);
+  }
+  for (const q of ASRS_QUESTIONS) {
+    assert.ok(q.textHi?.trim().length > 0, `Item ${q.id} missing textHi`);
+    assert.ok(q.exampleEn?.trim().length > 0, `Item ${q.id} missing exampleEn`);
+    assert.ok(q.exampleHi?.trim().length > 0, `Item ${q.id} missing exampleHi`);
   }
 });
 
@@ -97,6 +110,14 @@ test("normalizeAnswers strips invalid values and preserves 0..4 integers", () =>
     99: 2,
   });
   assert.deepEqual(normalized, { 1: 0, 2: 4 });
+});
+
+test("getFrequencyLabel maps subscale totals to clear frequency buckets", () => {
+  assert.equal(getFrequencyLabel(0, 36), "Rarely");
+  assert.equal(getFrequencyLabel(10, 36), "Rarely");
+  assert.equal(getFrequencyLabel(18, 36), "Sometimes");
+  assert.equal(getFrequencyLabel(24, 36), "Often");
+  assert.equal(getFrequencyLabel(32, 36), "Very Often");
 });
 
 test("getAgeBracket categorizes cohorts accurately", () => {

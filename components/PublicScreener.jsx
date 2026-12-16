@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ASRS_QUESTIONS } from "@/lib/asrsQuestions";
 import { useDebouncedSave } from "@/hooks/useDebouncedSave";
 import { Alert } from "@/components/ui/alert";
@@ -16,6 +16,7 @@ import ResultsView from "./ResultsView";
 
 const PROFILE_STEPS_COUNT = 4;
 const TOTAL_STEPS = PROFILE_STEPS_COUNT + ASRS_QUESTIONS.length;
+const LANGUAGE_STORAGE_KEY = "asrs_preferred_language";
 
 const INITIAL_DEMOGRAPHICS = {
   name: "",
@@ -35,6 +36,28 @@ export default function PublicScreener() {
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState(null);
   const [stepError, setStepError] = useState(null);
+  const [preferredLanguage, setPreferredLanguage] = useState("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(LANGUAGE_STORAGE_KEY);
+      if (saved === "en" || saved === "hi") {
+        setPreferredLanguage(saved);
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }, []);
+
+  const handleLanguageChange = (lang) => {
+    const next = lang === "hi" ? "hi" : "en";
+    setPreferredLanguage(next);
+    try {
+      window.sessionStorage.setItem(LANGUAGE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access restrictions
+    }
+  };
 
   const autoAdvanceTimerRef = useRef(null);
   const { saveStatus, saveError, scheduleSave, flushSave, clearTimers } =
@@ -187,7 +210,11 @@ export default function PublicScreener() {
   const handleNextAsrs = () => {
     const question = ASRS_QUESTIONS[stepIndex - PROFILE_STEPS_COUNT];
     if (answers[String(question.id)] === undefined) {
-      setStepError("Please choose one of the 5 options to continue.");
+      setStepError(
+        preferredLanguage === "hi"
+          ? "आगे बढ़ने के लिए कृपया 5 में से कोई एक विकल्प चुनें।"
+          : "Please choose one of the 5 options to continue."
+      );
       return;
     }
     if (question.id === ASRS_QUESTIONS.length) {
@@ -288,6 +315,8 @@ export default function PublicScreener() {
                   onNext={handleNextAsrs}
                   error={stepError}
                   isLast={activeQuestion.id === ASRS_QUESTIONS.length}
+                  preferredLanguage={preferredLanguage}
+                  onLanguageChange={handleLanguageChange}
                 />
               )}
 

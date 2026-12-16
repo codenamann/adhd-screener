@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 export default function StepNav({
   onBack,
   onNext,
+  backLabel = "Back",
   nextLabel = "Next",
   showNext = true,
 }) {
@@ -13,7 +14,7 @@ export default function StepNav({
     <div className="mt-6 flex items-center justify-between gap-3">
       <Button variant="outline" onClick={onBack}>
         <ArrowLeft className="h-4 w-4" />
-        Back
+        {backLabel}
       </Button>
 
       {showNext && (
@@ -25,4 +26,3 @@ export default function StepNav({
     </div>
   );
 }
-

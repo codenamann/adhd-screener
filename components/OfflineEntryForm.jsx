@@ -1,14 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
-import { areAllQuestionsAnswered, computeAsrsScores } from "@/lib/asrsScoring";
-import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import OfflineAsrsGridCard from "./admin/offline/OfflineAsrsGridCard";
+import { useEffect, useRef, useState } from "react";
+import { ASRS_QUESTIONS } from "@/lib/asrsQuestions";
+import { areAllQuestionsAnswered } from "@/lib/asrsScoring";
+import OfflineCompletionCard from "./admin/offline/OfflineCompletionCard";
 import OfflineDemographicsCard from "./admin/offline/OfflineDemographicsCard";
+import OfflineQuestionCard from "./admin/offline/OfflineQuestionCard";
 
-export default function OfflineEntryForm({ onEntrySaved }) {
+export default function OfflineEntryForm({ onEntrySaved, onDone }) {
+  // phase: "profile" | "questions" | "complete"
+  const [phase, setPhase] = useState("profile");
+  const [questionIndex, setQuestionIndex] = useState(0); // 0..17
+
   const [batchLabel, setBatchLabel] = useState("");
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
@@ -18,35 +21,41 @@ export default function OfflineEntryForm({ onEntrySaved }) {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
-  const [lastSavedRecord, setLastSavedRecord] = useState(null);
+  const [savedRecord, setSavedRecord] = useState(null);
 
-  const liveScores = useMemo(() => computeAsrsScores(answers), [answers]);
-  const allAnswered = useMemo(() => areAllQuestionsAnswered(answers), [answers]);
+  const autoAdvanceTimerRef = useRef(null);
+
+  const clearAutoAdvance = () => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearAutoAdvance(), []);
 
   const resetParticipantFields = () => {
+    clearAutoAdvance();
     setName("");
     setAge("");
     setGender("");
     setStage("");
     setAnswers({});
+    setQuestionIndex(0);
     setErrorMsg(null);
+    setSavedRecord(null);
+    setPhase("profile");
   };
 
-  const handleSelectAnswer = (qId, value) => {
+  const handleStartQuestions = () => {
     setErrorMsg(null);
-    setAnswers((prev) => ({
-      ...prev,
-      [String(qId)]: value,
-    }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setLastSavedRecord(null);
-
     const parsedAge = Number(age);
-    if (!age || !Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 60) {
+    if (
+      !age ||
+      !Number.isInteger(parsedAge) ||
+      parsedAge < 13 ||
+      parsedAge > 60
+    ) {
       setErrorMsg("Please enter a valid participant age between 13 and 60.");
       return;
     }
@@ -58,7 +67,16 @@ export default function OfflineEntryForm({ onEntrySaved }) {
       setErrorMsg("Please select the participant's academic/work stage.");
       return;
     }
-    if (!allAnswered) {
+
+    setQuestionIndex(0);
+    setPhase("questions");
+  };
+
+  const submitOfflineRecord = async (finalAnswers) => {
+    if (isSubmitting) return;
+    setErrorMsg(null);
+
+    if (!areAllQuestionsAnswered(finalAnswers)) {
       setErrorMsg("Please complete all 18 ASRS-v1.1 items before saving.");
       return;
     }
@@ -72,11 +90,11 @@ export default function OfflineEntryForm({ onEntrySaved }) {
           batchLabel: batchLabel.trim() || null,
           demographics: {
             name: name.trim() || null,
-            age: parsedAge,
+            age: Number(age),
             gender,
             stage,
           },
-          answers,
+          answers: finalAnswers,
         }),
       });
 
@@ -86,8 +104,8 @@ export default function OfflineEntryForm({ onEntrySaved }) {
         return;
       }
 
-      setLastSavedRecord(data.record);
-      resetParticipantFields();
+      setSavedRecord(data.record);
+      setPhase("complete");
       if (onEntrySaved) {
         onEntrySaved(data.record);
       }
@@ -98,57 +116,111 @@ export default function OfflineEntryForm({ onEntrySaved }) {
     }
   };
 
+  const handleSelectAnswer = (value) => {
+    const activeQuestion = ASRS_QUESTIONS[questionIndex];
+    if (!activeQuestion || isSubmitting) return;
+
+    setErrorMsg(null);
+    clearAutoAdvance();
+
+    const updatedAnswers = {
+      ...answers,
+      [String(activeQuestion.id)]: value,
+    };
+    setAnswers(updatedAnswers);
+
+    const isLast = questionIndex === ASRS_QUESTIONS.length - 1;
+    if (isLast) {
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        submitOfflineRecord(updatedAnswers);
+      }, 180);
+    } else {
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        setQuestionIndex((prev) =>
+          Math.min(ASRS_QUESTIONS.length - 1, prev + 1)
+        );
+      }, 180);
+    }
+  };
+
+  const handleBackQuestion = () => {
+    clearAutoAdvance();
+    setErrorMsg(null);
+    if (questionIndex === 0) {
+      setPhase("profile");
+      return;
+    }
+    setQuestionIndex((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleNextQuestion = () => {
+    const activeQuestion = ASRS_QUESTIONS[questionIndex];
+    if (answers[String(activeQuestion.id)] === undefined) return;
+    if (questionIndex === ASRS_QUESTIONS.length - 1) {
+      submitOfflineRecord(answers);
+    } else {
+      setQuestionIndex((prev) =>
+        Math.min(ASRS_QUESTIONS.length - 1, prev + 1)
+      );
+    }
+  };
+
+  const activeQuestion = ASRS_QUESTIONS[questionIndex];
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {lastSavedRecord && (
-        <Alert
-          variant="success"
-          className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
-        >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-            <div>
-              <span className="font-semibold">
-                Saved {lastSavedRecord.offlineParticipantNumber}
-              </span>
-              {lastSavedRecord.batchLabel && (
-                <Badge variant="outline" className="ml-2 text-emerald-800">
-                  {lastSavedRecord.batchLabel}
-                </Badge>
-              )}
-              <span className="ml-2 text-emerald-800">
-                (Part A: {lastSavedRecord.scores?.partAShadedCount}/6, Total:{" "}
-                {lastSavedRecord.scores?.totalNumericScore}/72)
-              </span>
-            </div>
-          </div>
-          <span className="text-xs text-emerald-700">
-            Ready for next participant
-          </span>
-        </Alert>
+    <div className="mx-auto w-full max-w-xl py-2">
+      {phase === "profile" && (
+        <OfflineDemographicsCard
+          batchLabel={batchLabel}
+          onBatchLabelChange={setBatchLabel}
+          name={name}
+          onNameChange={setName}
+          age={age}
+          onAgeChange={(val) => {
+            setErrorMsg(null);
+            setAge(val);
+          }}
+          gender={gender}
+          onGenderChange={(val) => {
+            setErrorMsg(null);
+            setGender(val);
+          }}
+          stage={stage}
+          onStageChange={(val) => {
+            setErrorMsg(null);
+            setStage(val);
+          }}
+          onReset={resetParticipantFields}
+          onStartQuestions={handleStartQuestions}
+          errorMsg={errorMsg}
+        />
       )}
 
-      <OfflineDemographicsCard
-        batchLabel={batchLabel}
-        onBatchLabelChange={setBatchLabel}
-        name={name}
-        onNameChange={setName}
-        age={age}
-        onAgeChange={setAge}
-        gender={gender}
-        onGenderChange={setGender}
-        stage={stage}
-        onStageChange={setStage}
-        onReset={resetParticipantFields}
-      />
+      {phase === "questions" && activeQuestion && (
+        <OfflineQuestionCard
+          question={activeQuestion}
+          questionNumber={questionIndex + 1}
+          totalQuestions={ASRS_QUESTIONS.length}
+          selectedValue={answers[String(activeQuestion.id)]}
+          onSelect={handleSelectAnswer}
+          onBack={handleBackQuestion}
+          onNext={handleNextQuestion}
+          isSaving={isSubmitting}
+          errorMsg={errorMsg}
+          onReset={resetParticipantFields}
+        />
+      )}
 
-      <OfflineAsrsGridCard
-        answers={answers}
-        liveScores={liveScores}
-        onSelectAnswer={handleSelectAnswer}
-        errorMsg={errorMsg}
-        isSubmitting={isSubmitting}
-      />
-    </form>
+      {phase === "complete" && savedRecord && (
+        <OfflineCompletionCard
+          savedRecord={savedRecord}
+          onAddNext={resetParticipantFields}
+          onDone={() => {
+            resetParticipantFields();
+            if (onDone) onDone();
+          }}
+        />
+      )}
+    </div>
   );
 }

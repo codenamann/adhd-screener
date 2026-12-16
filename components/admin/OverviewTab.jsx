@@ -1,123 +1,140 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { formatTimestamp, STAGE_LABELS } from "@/lib/adminFormatters";
+import { GENDER_LABELS, STAGE_LABELS } from "@/lib/adminFormatters";
 import SummaryCards from "./SummaryCards";
 
-export default function OverviewTab({
-  summary,
-  publicThreads,
-  offlineEntries,
-  onNavigateTab,
-}) {
+function BreakdownRow({ label, count, total, accentClass = "bg-[#1A73E8]" }) {
+  const pct = total > 0 ? Math.round((count / total) * 100) : 0;
   return (
-    <div className="space-y-6">
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-slate-700">{label}</span>
+        <span className="font-semibold text-slate-900 tabular-nums">
+          {count}{" "}
+          <span className="font-normal text-slate-400">({pct}%)</span>
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${accentClass}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function OverviewTab({ summary }) {
+  const validTotal = summary?.validSampleCount || 0;
+  const ageBrackets = summary?.ageBrackets || {};
+  const stageCounts = summary?.stageCounts || {};
+  const genderCounts = summary?.genderCounts || {};
+
+  const bracketOrder = ["15-17", "18-21", "22-25", "Other"];
+
+  return (
+    <div className="space-y-5">
       <SummaryCards summary={summary} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Recent Public IP Threads */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Card 1: Age Bracket Breakdown */}
         <Card>
           <CardContent className="p-6">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4">
               <h2 className="text-base font-semibold text-slate-900">
-                Recent Public IP Threads
+                Age Bracket Breakdown
               </h2>
-              <button
-                type="button"
-                onClick={() => onNavigateTab("threads")}
-                className="text-xs font-semibold text-[#1A73E8] hover:underline"
-              >
-                View all
-              </button>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Primary sample count and Part A ≥ 4 matches per age group
+              </p>
             </div>
 
-            {publicThreads.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No public submissions recorded yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {publicThreads.slice(0, 4).map((thread) => (
+            <div className="divide-y divide-slate-100">
+              {bracketOrder.map((bracket) => {
+                const stats = ageBrackets[bracket] || { total: 0, positive: 0 };
+                const rate =
+                  stats.total > 0
+                    ? Math.round((stats.positive / stats.total) * 100)
+                    : 0;
+
+                return (
                   <div
-                    key={thread.ipThreadId}
-                    className="flex items-center justify-between rounded-2xl bg-[#F8FAFC] px-4 py-3 ring-1 ring-slate-200/60"
+                    key={bracket}
+                    className="flex items-center justify-between py-3 first:pt-1 last:pb-1"
                   >
                     <div>
-                      <div className="font-mono text-xs font-semibold text-slate-800">
-                        Thread {thread.ipThreadId.slice(0, 12)}...
+                      <div className="text-sm font-semibold text-slate-900">
+                        {bracket === "Other" ? "Other Ages" : `Ages ${bracket}`}
                       </div>
-                      <div className="text-xs text-slate-500">
-                        {thread.attemptCount} attempt(s) • Last seen{" "}
-                        {formatTimestamp(thread.lastSeenAt)}
+                      <div className="text-xs text-slate-400">
+                        {stats.total > 0
+                          ? `${rate}% match rate`
+                          : "No responses yet"}
                       </div>
                     </div>
-                    <Badge>{thread.completedCount} completed</Badge>
+
+                    <div className="flex items-center gap-2.5 text-xs">
+                      <span className="rounded-full bg-[#F1F5F9] px-3 py-1 font-semibold text-slate-700 tabular-nums">
+                        {stats.total} total
+                      </span>
+                      <span className="rounded-full bg-amber-50 px-3 py-1 font-semibold text-amber-800 tabular-nums">
+                        {stats.positive} match 4+
+                      </span>
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
           </CardContent>
         </Card>
 
-        {/* Recent Admin Offline Entries */}
+        {/* Card 2: Stage & Gender Breakdown */}
         <Card>
           <CardContent className="p-6">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4">
               <h2 className="text-base font-semibold text-slate-900">
-                Recent Admin Offline Entries
+                Stage &amp; Gender Breakdown
               </h2>
-              <button
-                type="button"
-                onClick={() => onNavigateTab("offline_list")}
-                className="text-xs font-semibold text-[#1A73E8] hover:underline"
-              >
-                View all
-              </button>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Distribution across the primary study sample
+              </p>
             </div>
 
-            {offlineEntries.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No offline classroom entries recorded yet.
-              </p>
-            ) : (
+            <div className="grid gap-6 sm:grid-cols-2">
               <div className="space-y-3">
-                {offlineEntries.slice(0, 4).map((entry) => (
-                  <div
-                    key={entry.attemptId}
-                    className="flex items-center justify-between rounded-2xl bg-[#F8FAFC] px-4 py-3 ring-1 ring-slate-200/60"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-900">
-                          {entry.offlineParticipantNumber}
-                        </span>
-                        {entry.batchLabel && (
-                          <Badge variant="outline" className="text-[11px]">
-                            {entry.batchLabel}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        Age {entry.demographics?.age ?? "—"} •{" "}
-                        {STAGE_LABELS[entry.demographics?.stage] || "—"}
-                      </div>
-                    </div>
-                    <Badge
-                      variant={
-                        entry.scores?.isPartAPositive ? "warning" : "success"
-                      }
-                    >
-                      Part A: {entry.scores?.partAShadedCount ?? 0}/6
-                    </Badge>
-                  </div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Academic / Work Stage
+                </div>
+                {Object.entries(STAGE_LABELS).map(([key, label]) => (
+                  <BreakdownRow
+                    key={key}
+                    label={label}
+                    count={stageCounts[key] || 0}
+                    total={validTotal}
+                    accentClass="bg-[#1A73E8]"
+                  />
                 ))}
               </div>
-            )}
+
+              <div className="space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Gender
+                </div>
+                {Object.entries(GENDER_LABELS).map(([key, label]) => (
+                  <BreakdownRow
+                    key={key}
+                    label={label}
+                    count={genderCounts[key] || 0}
+                    total={validTotal}
+                    accentClass="bg-indigo-500"
+                  />
+                ))}
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
     </div>
   );
 }
-

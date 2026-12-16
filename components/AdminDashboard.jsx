@@ -1,16 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, Network, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, ListChecks, RefreshCw } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 import OfflineEntryForm from "./OfflineEntryForm";
 import AdminHeader from "./admin/AdminHeader";
 import AdminLoginCard from "./admin/AdminLoginCard";
-import OfflineEntriesTab from "./admin/OfflineEntriesTab";
 import OverviewTab from "./admin/OverviewTab";
-import PublicThreadsTab from "./admin/PublicThreadsTab";
+import ResponsesTab from "./admin/ResponsesTab";
 
 export default function AdminDashboard({ initialAuthenticated }) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
@@ -18,8 +16,8 @@ export default function AdminDashboard({ initialAuthenticated }) {
   const [authError, setAuthError] = useState(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState("overview");
-  const [includeRepeats, setIncludeRepeats] = useState(false);
+  // activeView: "overview" | "responses" | "offline_entry"
+  const [activeView, setActiveView] = useState("overview");
   const [dataset, setDataset] = useState(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState(null);
@@ -28,10 +26,7 @@ export default function AdminDashboard({ initialAuthenticated }) {
     setIsLoadingData(true);
     setDataError(null);
     try {
-      const response = await fetch(
-        `/api/admin/dataset?includeRepeats=${includeRepeats}`,
-        { cache: "no-store" }
-      );
+      const response = await fetch("/api/admin/dataset", { cache: "no-store" });
       if (response.status === 401) {
         setAuthenticated(false);
         return;
@@ -47,7 +42,7 @@ export default function AdminDashboard({ initialAuthenticated }) {
     } finally {
       setIsLoadingData(false);
     }
-  }, [includeRepeats]);
+  }, []);
 
   useEffect(() => {
     if (authenticated) {
@@ -98,112 +93,86 @@ export default function AdminDashboard({ initialAuthenticated }) {
   }
 
   const summary = dataset?.summary;
-  const publicThreads = dataset?.publicThreads || [];
-  const offlineEntries = dataset?.offlineEntries || [];
-
-  const tabs = [
-    { id: "overview", label: "Overview & Brackets", icon: Users },
-    {
-      id: "offline_entry",
-      label: "Add Offline / Classroom Entry",
-      icon: ClipboardList,
-    },
-    {
-      id: "threads",
-      label: `Public IP Threads (${publicThreads.length})`,
-      icon: Network,
-    },
-    {
-      id: "offline_list",
-      label: `Offline Entries (${offlineEntries.length})`,
-      icon: ClipboardList,
-    },
-  ];
+  const responses = dataset?.responses || [];
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-9">
+    <div className="min-h-dvh">
       <AdminHeader
-        onRefresh={loadDataset}
-        isRefreshing={isLoadingData}
+        isOfflineEntryActive={activeView === "offline_entry"}
+        onOpenOfflineEntry={() => setActiveView("offline_entry")}
+        onBackToOverview={() => setActiveView("overview")}
         onLogout={handleLogout}
-        includeRepeats={includeRepeats}
       />
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <TabsList>
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
+      <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        {activeView !== "offline_entry" ? (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <TabsList>
               <TabsTrigger
-                key={tab.id}
-                active={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                active={activeView === "overview"}
+                onClick={() => setActiveView("overview")}
               >
-                <Icon className="h-4 w-4" />
-                {tab.label}
+                <BarChart3 className="h-4 w-4" />
+                Overview
               </TabsTrigger>
-            );
-          })}
-        </TabsList>
+              <TabsTrigger
+                active={activeView === "responses"}
+                onClick={() => setActiveView("responses")}
+              >
+                <ListChecks className="h-4 w-4" />
+                Responses ({summary ? summary.validSampleCount : responses.length})
+              </TabsTrigger>
+            </TabsList>
 
-        <div
-          role="group"
-          aria-label="Research sample filter"
-          className="inline-flex items-center rounded-full bg-white p-1 shadow-xs ring-1 ring-slate-200/80"
-        >
-          <button
-            type="button"
-            onClick={() => setIncludeRepeats(false)}
-            className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
-              !includeRepeats
-                ? "bg-[#1A73E8] text-white"
-                : "text-slate-600 hover:text-slate-900"
-            )}
-          >
-            Primary Only
-          </button>
-          <button
-            type="button"
-            onClick={() => setIncludeRepeats(true)}
-            className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
-              includeRepeats
-                ? "bg-[#1A73E8] text-white"
-                : "text-slate-600 hover:text-slate-900"
-            )}
-          >
-            Include Repeats
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={loadDataset}
+              disabled={isLoadingData}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isLoadingData ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </button>
+          </div>
+        ) : (
+          <div className="mb-4 flex justify-center">
+            <div className="w-full max-w-xl">
+              <button
+                type="button"
+                onClick={() => setActiveView("overview")}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-900"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Dataset
+              </button>
+            </div>
+          </div>
+        )}
 
-      {dataError && (
-        <Alert variant="destructive" className="mb-6 px-5 py-4">
-          {dataError}
-        </Alert>
-      )}
+        {dataError && activeView !== "offline_entry" && (
+          <Alert variant="destructive" className="mb-6 px-5 py-4">
+            {dataError}
+          </Alert>
+        )}
 
-      {activeTab === "overview" && (
-        <OverviewTab
-          summary={summary}
-          publicThreads={publicThreads}
-          offlineEntries={offlineEntries}
-          onNavigateTab={setActiveTab}
-        />
-      )}
+        {activeView === "overview" && <OverviewTab summary={summary} />}
 
-      {activeTab === "offline_entry" && (
-        <OfflineEntryForm onEntrySaved={() => loadDataset()} />
-      )}
+        {activeView === "responses" && (
+          <ResponsesTab
+            responses={responses}
+            onDatasetChanged={loadDataset}
+          />
+        )}
 
-      {activeTab === "threads" && (
-        <PublicThreadsTab publicThreads={publicThreads} />
-      )}
-
-      {activeTab === "offline_list" && (
-        <OfflineEntriesTab offlineEntries={offlineEntries} />
-      )}
-    </main>
+        {activeView === "offline_entry" && (
+          <OfflineEntryForm
+            onEntrySaved={() => loadDataset()}
+            onDone={() => setActiveView("overview")}
+          />
+        )}
+      </main>
+    </div>
   );
 }

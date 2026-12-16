@@ -45,6 +45,12 @@ export default function AdminDashboard({ initialAuthenticated }) {
   }, []);
 
   useEffect(() => {
+    document.title = authenticated
+      ? "Research Portal"
+      : "Research Portal Login";
+  }, [authenticated]);
+
+  useEffect(() => {
     if (authenticated) {
       loadDataset();
     }

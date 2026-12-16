@@ -81,3 +81,74 @@ body {
   transition: transform 140ms ease, box-shadow 140ms ease;
 }
 
+/* Google Gemini revolving border glow */
+@keyframes geminiSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.gemini-cta-wrap {
+  position: relative;
+  border-radius: 9999px;
+  padding: 2.5px;
+  isolation: isolate;
+}
+
+.gemini-cta-aura,
+.gemini-cta-border {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gemini-cta-aura {
+  inset: -2px;
+  filter: blur(12px);
+  opacity: 0.5;
+  z-index: -2;
+  transition: opacity 220ms ease, filter 220ms ease;
+}
+
+.gemini-cta-wrap:hover .gemini-cta-aura {
+  opacity: 0.78;
+  filter: blur(15px);
+}
+
+.gemini-cta-border {
+  z-index: -1;
+}
+
+.gemini-cta-aura::before,
+.gemini-cta-border::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 140%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    #1a73e8 0deg,
+    #8ab4f8 55deg,
+    #9b72cb 120deg,
+    #d96570 185deg,
+    #a8c7fa 245deg,
+    #4285f4 305deg,
+    #1a73e8 360deg
+  );
+  animation: geminiSpin 3.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gemini-cta-aura::before,
+  .gemini-cta-border::before {
+    animation: none;
+  }
+}
+

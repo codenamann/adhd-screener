@@ -25,15 +25,19 @@ export default function WelcomeCard({ onStart, isStarting, error }) {
         )}
 
         <div className="mt-6">
-          <Button
-            size="lg"
-            onClick={onStart}
-            disabled={isStarting}
-            className="w-full"
-          >
-            {isStarting ? "Starting..." : "Start Check"}
-            {!isStarting && <ArrowRight className="h-4 w-4" />}
-          </Button>
+          <div className="gemini-cta-wrap">
+            <span aria-hidden="true" className="gemini-cta-aura" />
+            <span aria-hidden="true" className="gemini-cta-border" />
+            <Button
+              size="lg"
+              onClick={onStart}
+              disabled={isStarting}
+              className="relative w-full bg-[#1A73E8] hover:bg-[#1664CE]"
+            >
+              {isStarting ? "Starting..." : "Start Check"}
+              {!isStarting && <ArrowRight className="h-4 w-4" />}
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -112,20 +112,20 @@ export default function AdminDashboard({ initialAuthenticated }) {
 
       <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         {activeView !== "offline_entry" ? (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-6 flex items-center justify-between gap-2">
             <TabsList>
               <TabsTrigger
                 active={activeView === "overview"}
                 onClick={() => setActiveView("overview")}
               >
-                <BarChart3 className="h-4 w-4" />
+                <BarChart3 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 Overview
               </TabsTrigger>
               <TabsTrigger
                 active={activeView === "responses"}
                 onClick={() => setActiveView("responses")}
               >
-                <ListChecks className="h-4 w-4" />
+                <ListChecks className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 Responses ({summary ? summary.validSampleCount : responses.length})
               </TabsTrigger>
             </TabsList>
@@ -134,12 +134,13 @@ export default function AdminDashboard({ initialAuthenticated }) {
               type="button"
               onClick={loadDataset}
               disabled={isLoadingData}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:opacity-50"
+              aria-label="Refresh dataset"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:opacity-50"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoadingData ? "animate-spin" : ""}`}
+                className={`h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5 ${isLoadingData ? "animate-spin" : ""}`}
               />
-              Refresh
+              <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
         ) : (

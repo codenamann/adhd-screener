@@ -4,34 +4,89 @@ import { Card, CardContent } from "@/components/ui/card";
 import { GENDER_LABELS, STAGE_LABELS } from "@/lib/adminFormatters";
 import SummaryCards from "./SummaryCards";
 
-function BreakdownRow({ label, count, total, accentClass = "bg-[#1A73E8]" }) {
-  const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+const STAGE_COLORS = {
+  school: "bg-sky-500",
+  ug: "bg-[#1A73E8]",
+  pg: "bg-indigo-500",
+  working_other: "bg-slate-400",
+};
+
+const GENDER_COLORS = {
+  female: "bg-violet-500",
+  male: "bg-[#1A73E8]",
+  non_binary: "bg-teal-500",
+  prefer_not_to_say: "bg-slate-300",
+};
+
+function SegmentedBreakdown({ title, items }) {
+  const total = items.reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-medium text-slate-700">{label}</span>
-        <span className="font-semibold text-slate-900 tabular-nums">
-          {count}{" "}
-          <span className="font-normal text-slate-400">({pct}%)</span>
-        </span>
+    <div>
+      <div className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        {title}
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-        <div
-          className={`h-full rounded-full transition-all duration-300 ${accentClass}`}
-          style={{ width: `${pct}%` }}
-        />
+
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+        {total > 0 &&
+          items.map((item) => {
+            if (!item.count) return null;
+            const widthPct = (item.count / total) * 100;
+            return (
+              <div
+                key={item.key}
+                title={`${item.label}: ${item.count}`}
+                className={`h-full transition-all duration-300 ${item.colorClass}`}
+                style={{ width: `${widthPct}%` }}
+              />
+            );
+          })}
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+        {items.map((item) => (
+          <div
+            key={item.key}
+            className="flex items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.colorClass}`}
+              />
+              <span className="truncate font-medium text-slate-700">
+                {item.label}
+              </span>
+            </div>
+            <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
+              {item.count}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
 export default function OverviewTab({ summary }) {
-  const validTotal = summary?.validSampleCount || 0;
   const ageBrackets = summary?.ageBrackets || {};
   const stageCounts = summary?.stageCounts || {};
   const genderCounts = summary?.genderCounts || {};
 
   const bracketOrder = ["15-17", "18-21", "22-25", "Other"];
+
+  const stageItems = Object.entries(STAGE_LABELS).map(([key, label]) => ({
+    key,
+    label,
+    count: Number(stageCounts[key]) || 0,
+    colorClass: STAGE_COLORS[key] || "bg-slate-400",
+  }));
+
+  const genderItems = Object.entries(GENDER_LABELS).map(([key, label]) => ({
+    key,
+    label,
+    count: Number(genderCounts[key]) || 0,
+    colorClass: GENDER_COLORS[key] || "bg-slate-300",
+  }));
 
   return (
     <div className="space-y-5">
@@ -101,37 +156,14 @@ export default function OverviewTab({ summary }) {
               </p>
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-2">
-              <div className="space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Academic / Work Stage
-                </div>
-                {Object.entries(STAGE_LABELS).map(([key, label]) => (
-                  <BreakdownRow
-                    key={key}
-                    label={label}
-                    count={stageCounts[key] || 0}
-                    total={validTotal}
-                    accentClass="bg-[#1A73E8]"
-                  />
-                ))}
-              </div>
+            <SegmentedBreakdown
+              title="Academic / Work Stage"
+              items={stageItems}
+            />
 
-              <div className="space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Gender
-                </div>
-                {Object.entries(GENDER_LABELS).map(([key, label]) => (
-                  <BreakdownRow
-                    key={key}
-                    label={label}
-                    count={genderCounts[key] || 0}
-                    total={validTotal}
-                    accentClass="bg-indigo-500"
-                  />
-                ))}
-              </div>
-            </div>
+            <div className="my-4 border-t border-slate-100" />
+
+            <SegmentedBreakdown title="Gender" items={genderItems} />
           </CardContent>
         </Card>
       </div>

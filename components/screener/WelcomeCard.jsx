@@ -18,12 +18,6 @@ export default function WelcomeCard({ onStart, isStarting, error }) {
           a medical or clinical diagnosis.
         </Alert>
 
-        <p className="mt-3.5 text-center text-xs leading-relaxed text-slate-500">
-          Questions mentioning &ldquo;projects,&rdquo; &ldquo;work,&rdquo; or
-          &ldquo;meetings&rdquo; also apply to assignments, exam prep, classes,
-          and everyday tasks.
-        </p>
-
         {error && (
           <Alert variant="destructive" className="mt-4">
             {error}

@@ -58,6 +58,32 @@ export default function ResponsesTab({ responses, onDatasetChanged }) {
     [responses]
   );
 
+  const getRowInfo = (r) => {
+    const isOffline = r.entryOrigin === "admin_offline";
+    const demo = r.demographics || {};
+    const primaryLabel = isOffline
+      ? r.offlineParticipantNumber
+      : demo.name || `Online #${r.attemptNumber ?? 1}`;
+    const subLabel = isOffline
+      ? r.batchLabel || (demo.name ? demo.name : null)
+      : r.ipThreadId
+        ? `Thread ${r.ipThreadId.slice(0, 8)}...`
+        : null;
+    const resultLabel = r.scores?.isPartAPositive
+      ? `Match 4+ (${r.scores?.partAShadedCount ?? 0}/6)`
+      : `Below <4 (${r.scores?.partAShadedCount ?? 0}/6)`;
+
+    return {
+      isOffline,
+      demo,
+      primaryLabel,
+      subLabel,
+      resultLabel,
+      stageLabel: STAGE_LABELS[demo.stage] || "—",
+      dateLabel: formatTimestamp(r.completedAt || r.createdAt),
+    };
+  };
+
   return (
     <div className="space-y-4">
       {/* Filter & Search Bar */}
@@ -117,84 +143,140 @@ export default function ResponsesTab({ responses, onDatasetChanged }) {
               No matching responses found.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <tr>
-                  <TableHead>Participant / ID</TableHead>
-                  <TableHead>Age &amp; Stage</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Result</TableHead>
-                  <TableHead className="pr-0">Date</TableHead>
-                </tr>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Mobile Stacked Cards (prevents cramped 5-column wrapping) */}
+              <div className="divide-y divide-slate-100 md:hidden">
                 {filteredResponses.map((r) => {
-                  const isOffline = r.entryOrigin === "admin_offline";
-                  const demo = r.demographics || {};
-                  const primaryLabel = isOffline
-                    ? r.offlineParticipantNumber
-                    : demo.name || `Online #${r.attemptNumber ?? 1}`;
-                  const subLabel = isOffline
-                    ? r.batchLabel || (demo.name ? demo.name : null)
-                    : r.ipThreadId
-                      ? `Thread ${r.ipThreadId.slice(0, 8)}...`
-                      : null;
-
+                  const info = getRowInfo(r);
                   return (
-                    <TableRow
+                    <button
                       key={r.attemptId}
+                      type="button"
                       onClick={() => setSelectedAttemptId(r.attemptId)}
-                      className="cursor-pointer"
+                      className="flex w-full flex-col gap-2 py-3.5 text-left transition first:pt-1 last:pb-1 active:bg-slate-50/80"
                     >
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">
-                            {primaryLabel}
-                          </span>
-                          {!r.isPrimaryForStudy && (
-                            <Badge variant="outline" className="text-[10px]">
-                              Repeat
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold text-slate-900">
+                              {info.primaryLabel}
+                            </span>
+                            <Badge
+                              variant={info.isOffline ? "secondary" : "default"}
+                              className="whitespace-nowrap"
+                            >
+                              {info.isOffline ? "Offline" : "Online"}
                             </Badge>
-                          )}
-                        </div>
-                        {subLabel && (
-                          <div className="mt-0.5 text-[11px] text-slate-400">
-                            {subLabel}
+                            {!r.isPrimaryForStudy && (
+                              <Badge variant="outline" className="text-[10px]">
+                                Repeat
+                              </Badge>
+                            )}
                           </div>
-                        )}
-                      </TableCell>
+                        </div>
 
-                      <TableCell>
-                        {demo.age ?? "—"}y •{" "}
-                        {STAGE_LABELS[demo.stage] || "—"}
-                      </TableCell>
-
-                      <TableCell>
-                        <Badge variant={isOffline ? "secondary" : "default"}>
-                          {isOffline ? "Offline" : "Online"}
-                        </Badge>
-                      </TableCell>
-
-                      <TableCell>
                         <Badge
                           variant={
                             r.scores?.isPartAPositive ? "warning" : "success"
                           }
+                          className="shrink-0 whitespace-nowrap"
                         >
-                          {r.scores?.isPartAPositive
-                            ? `Match 4+ (${r.scores?.partAShadedCount ?? 0}/6)`
-                            : `Below <4 (${r.scores?.partAShadedCount ?? 0}/6)`}
+                          {info.resultLabel}
                         </Badge>
-                      </TableCell>
+                      </div>
 
-                      <TableCell className="pr-0 text-slate-500">
-                        {formatTimestamp(r.completedAt || r.createdAt)}
-                      </TableCell>
-                    </TableRow>
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                        <span className="truncate">
+                          {info.demo.age ?? "—"}y • {info.stageLabel}
+                          {info.subLabel ? ` · ${info.subLabel}` : ""}
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">
+                          {info.dateLabel}
+                        </span>
+                      </div>
+                    </button>
                   );
                 })}
-              </TableBody>
-            </Table>
+              </div>
+
+              {/* Desktop / Tablet Table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <tr>
+                      <TableHead>Participant / ID</TableHead>
+                      <TableHead>Age &amp; Stage</TableHead>
+                      <TableHead>Source</TableHead>
+                      <TableHead>Result</TableHead>
+                      <TableHead className="pr-0">Date</TableHead>
+                    </tr>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredResponses.map((r) => {
+                      const info = getRowInfo(r);
+                      return (
+                        <TableRow
+                          key={r.attemptId}
+                          onClick={() => setSelectedAttemptId(r.attemptId)}
+                          className="cursor-pointer"
+                        >
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-slate-900">
+                                {info.primaryLabel}
+                              </span>
+                              {!r.isPrimaryForStudy && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px]"
+                                >
+                                  Repeat
+                                </Badge>
+                              )}
+                            </div>
+                            {info.subLabel && (
+                              <div className="mt-0.5 text-[11px] text-slate-400">
+                                {info.subLabel}
+                              </div>
+                            )}
+                          </TableCell>
+
+                          <TableCell className="whitespace-nowrap">
+                            {info.demo.age ?? "—"}y • {info.stageLabel}
+                          </TableCell>
+
+                          <TableCell>
+                            <Badge
+                              variant={info.isOffline ? "secondary" : "default"}
+                              className="whitespace-nowrap"
+                            >
+                              {info.isOffline ? "Offline" : "Online"}
+                            </Badge>
+                          </TableCell>
+
+                          <TableCell>
+                            <Badge
+                              variant={
+                                r.scores?.isPartAPositive
+                                  ? "warning"
+                                  : "success"
+                              }
+                              className="whitespace-nowrap"
+                            >
+                              {info.resultLabel}
+                            </Badge>
+                          </TableCell>
+
+                          <TableCell className="pr-0 whitespace-nowrap text-slate-500">
+                            {info.dateLabel}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

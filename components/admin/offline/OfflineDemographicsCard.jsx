@@ -92,16 +92,10 @@ export default function OfflineDemographicsCard({
               <Select
                 id="offline-gender"
                 value={gender}
-                onChange={(e) => onGenderChange(e.target.value)}
-                className="min-h-[48px]"
-              >
-                <option value="">Select...</option>
-                {GENDER_OPTIONS.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </Select>
+                onValueChange={onGenderChange}
+                options={GENDER_OPTIONS}
+                placeholder="Select..."
+              />
             </div>
           </div>
 

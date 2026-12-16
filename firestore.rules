@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Strict Zero-Trust Firestore Security Rules
+// All application reads and writes execute strictly on the server via
+// Next.js Route Handlers using the Firebase Admin SDK (service account),
+// which bypasses client Security Rules.
+//
+// Any direct client-SDK, REST API, or anonymous browser request against
+// Firestore MUST be unconditionally denied to prevent data leaks, tampering,
+// enumeration, or quota exhaustion attacks.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Explicit lock on known study collections
+    match /screenings/{attemptId} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    match /ip_threads/{ipThreadId} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    match /counters/{counterId} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // Deny-all catch-all for any other collection or subcollection
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

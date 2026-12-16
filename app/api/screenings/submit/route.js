@@ -12,28 +12,37 @@ import {
   extractClientIp,
   hashIpAddress,
 } from "@/lib/ipSecurity";
-import { isValidAttemptId, validateDemographics } from "@/lib/validation";
+import {
+  isSameOriginRequest,
+  isValidAttemptId,
+  validateDemographics,
+} from "@/lib/validation";
 
 export async function POST(request) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json(
+        { error: "Forbidden cross-origin request." },
+        { status: 403 }
+      );
+    }
+
     const envCheck = checkFirebaseEnv();
     if (!envCheck.ok) {
+      console.error("Missing Firebase Admin env vars:", envCheck.missing);
       return NextResponse.json(
         {
           error:
-            "Server database configuration is incomplete. Please contact the study administrator.",
-          missingEnv: envCheck.missing,
+            "Service temporarily unavailable. Please contact the study administrator.",
         },
         { status: 503 }
       );
     }
 
     if (!process.env.IP_HASH_SALT?.trim()) {
+      console.error("Missing IP_HASH_SALT environment variable.");
       return NextResponse.json(
-        {
-          error:
-            "Server security configuration is incomplete (IP_HASH_SALT missing).",
-        },
+        { error: "Service temporarily unavailable." },
         { status: 503 }
       );
     }
@@ -76,7 +85,10 @@ export async function POST(request) {
     const answers = normalizeAnswers(body?.answers);
     if (!areAllQuestionsAnswered(answers)) {
       return NextResponse.json(
-        { error: "Please complete all 18 ASRS-v1.1 questions before submitting." },
+        {
+          error:
+            "Please complete all 18 ASRS-v1.1 questions before submitting.",
+        },
         { status: 400 }
       );
     }
@@ -97,11 +109,18 @@ export async function POST(request) {
         tx.get(threadRef),
       ]);
 
-      // Idempotent guard: if this attemptId was already submitted, return existing metadata
+      // Idempotent retry only when owned by the exact same public IP thread
       if (existingSnap.exists) {
         const existingData = existingSnap.data();
+        if (
+          existingData.entryOrigin !== "public" ||
+          existingData.ipThreadId !== ipThreadId
+        ) {
+          return { conflict: true };
+        }
         return {
           rateLimited: false,
+          conflict: false,
           alreadySubmitted: true,
           attemptId,
           attemptNumber: existingData.attemptNumber,
@@ -117,6 +136,7 @@ export async function POST(request) {
       if (!hourlyCheck.allowed) {
         return {
           rateLimited: true,
+          conflict: false,
           retryAfterSeconds: hourlyCheck.retryAfterSeconds,
         };
       }
@@ -155,6 +175,7 @@ export async function POST(request) {
 
       return {
         rateLimited: false,
+        conflict: false,
         alreadySubmitted: false,
         attemptId,
         attemptNumber: nextAttemptNumber,
@@ -162,6 +183,13 @@ export async function POST(request) {
         scores,
       };
     });
+
+    if (result.conflict) {
+      return NextResponse.json(
+        { error: "Session conflict. Please start a fresh check." },
+        { status: 409 }
+      );
+    }
 
     if (result.rateLimited) {
       return NextResponse.json(
@@ -192,4 +220,3 @@ export async function POST(request) {
     );
   }
 }
-

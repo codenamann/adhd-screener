@@ -12,10 +12,9 @@ export async function GET() {
 
     const envCheck = checkFirebaseEnv();
     if (!envCheck.ok) {
+      console.error("Missing Firebase Admin env vars:", envCheck.missing);
       return NextResponse.json(
-        {
-          error: `Missing Firebase Admin env vars: ${envCheck.missing.join(", ")}`,
-        },
+        { error: "Server database configuration is incomplete." },
         { status: 503 }
       );
     }

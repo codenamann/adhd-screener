@@ -16,16 +16,25 @@ import {
   normalizeAnswers,
 } from "../lib/asrsScoring.js";
 import {
+  checkAdminLoginRateLimit,
   checkAttemptCreationLimit,
   checkSaveRateLimit,
+  clearAdminLoginFailures,
+  extractClientIp,
   hashIpAddress,
+  recordAdminLoginFailure,
 } from "../lib/ipSecurity.js";
 import {
   createAdminSessionToken,
   verifyAdminPassword,
   verifyAdminSessionToken,
 } from "../lib/adminSession.js";
-import { escapeCsvCell, validateDemographics } from "../lib/validation.js";
+import {
+  escapeCsvCell,
+  isSameOriginRequest,
+  sanitizeText,
+  validateDemographics,
+} from "../lib/validation.js";
 
 test("ASRS-v1.1 question bank has 18 items with exact official Part A/B thresholds", () => {
   assert.equal(ASRS_QUESTIONS.length, 18);
@@ -200,5 +209,40 @@ test("Validation and CSV escaping defend against invalid ages and formula inject
   );
 
   assert.equal(escapeCsvCell("=CMD()"), "'=CMD()");
+  assert.equal(escapeCsvCell("  +1+1"), "'  +1+1");
   assert.equal(escapeCsvCell('hello, "world"'), '"hello, ""world"""');
+  assert.equal(sanitizeText("  Hi\u0000There\n "), "HiThere");
+});
+
+test("Security guards enforce login brute-force lockouts, trusted IP extraction, and CSRF origin checks", () => {
+  const loginKey = `login-test-${Date.now()}`;
+  assert.equal(checkAdminLoginRateLimit(loginKey, { maxFailures: 3 }).allowed, true);
+  recordAdminLoginFailure(loginKey);
+  recordAdminLoginFailure(loginKey);
+  recordAdminLoginFailure(loginKey);
+  assert.equal(checkAdminLoginRateLimit(loginKey, { maxFailures: 3 }).allowed, false);
+  clearAdminLoginFailures(loginKey);
+  assert.equal(checkAdminLoginRateLimit(loginKey, { maxFailures: 3 }).allowed, true);
+
+  // Trusted edge IP header takes precedence over spoofable x-forwarded-for
+  const spoofedReq = new Request("https://adhd-screening.vercel.app/api/screenings/submit", {
+    headers: {
+      "x-forwarded-for": "1.2.3.4",
+      "x-vercel-forwarded-for": "198.51.100.77",
+      host: "adhd-screening.vercel.app",
+      origin: "https://adhd-screening.vercel.app",
+      "sec-fetch-site": "same-origin",
+    },
+  });
+  assert.equal(extractClientIp(spoofedReq), "198.51.100.77");
+  assert.equal(isSameOriginRequest(spoofedReq), true);
+
+  const crossOriginReq = new Request("https://adhd-screening.vercel.app/api/admin/login", {
+    headers: {
+      host: "adhd-screening.vercel.app",
+      origin: "https://evil.example",
+      "sec-fetch-site": "cross-site",
+    },
+  });
+  assert.equal(isSameOriginRequest(crossOriginReq), false);
 });

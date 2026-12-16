@@ -7,20 +7,51 @@ import {
   verifyAdminPassword,
 } from "@/lib/adminAuth";
 import { checkFirebaseEnv } from "@/lib/firebaseAdmin";
+import {
+  checkAdminLoginRateLimit,
+  clearAdminLoginFailures,
+  getAuthRateLimitKey,
+  recordAdminLoginFailure,
+} from "@/lib/ipSecurity";
+import { isSameOriginRequest } from "@/lib/validation";
 
 export async function GET() {
   const authenticated = await isAdminAuthenticated();
+  if (!authenticated) {
+    return NextResponse.json({ authenticated: false });
+  }
   const firebaseEnv = checkFirebaseEnv();
   return NextResponse.json({
-    authenticated,
+    authenticated: true,
     firebaseConfigured: firebaseEnv.ok,
-    missingFirebaseEnv: firebaseEnv.missing,
-    adminPasswordConfigured: Boolean(process.env.ADMIN_PASSWORD?.trim()),
   });
 }
 
 export async function POST(request) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json(
+        { error: "Forbidden cross-origin request." },
+        { status: 403 }
+      );
+    }
+
+    const rateKey = getAuthRateLimitKey(request);
+    const limitCheck = checkAdminLoginRateLimit(rateKey);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many failed sign-in attempts. Please wait before trying again.",
+          retryAfterSeconds: limitCheck.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limitCheck.retryAfterSeconds) },
+        }
+      );
+    }
+
     let body;
     try {
       body = await request.json();
@@ -33,22 +64,22 @@ export async function POST(request) {
 
     const result = verifyAdminPassword(body?.password);
     if (!result.configured) {
+      console.error("ADMIN_PASSWORD is not configured.");
       return NextResponse.json(
-        {
-          error:
-            "ADMIN_PASSWORD is not configured in .env.local. Please set it and restart the server.",
-        },
+        { error: "Portal authentication is not configured." },
         { status: 503 }
       );
     }
 
     if (!result.ok) {
+      recordAdminLoginFailure(rateKey);
       return NextResponse.json(
-        { error: "Incorrect password. Please try again." },
+        { error: "Incorrect passcode. Please try again." },
         { status: 401 }
       );
     }
 
+    clearAdminLoginFailures(rateKey);
     const token = createAdminSessionToken();
     const response = NextResponse.json({ ok: true });
     response.cookies.set({
@@ -65,15 +96,23 @@ export async function POST(request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Forbidden cross-origin request." },
+      { status: 403 }
+    );
+  }
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set({
     name: ADMIN_COOKIE_NAME,
     value: "",
     httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 0,
   });
   return response;
 }
-

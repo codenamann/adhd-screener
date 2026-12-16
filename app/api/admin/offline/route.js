@@ -7,7 +7,11 @@ import {
   normalizeAnswers,
 } from "@/lib/asrsScoring";
 import { checkFirebaseEnv, getAdminFirestore } from "@/lib/firebaseAdmin";
-import { validateDemographics } from "@/lib/validation";
+import {
+  isSameOriginRequest,
+  sanitizeText,
+  validateDemographics,
+} from "@/lib/validation";
 
 function formatOfflineCode(num) {
   return `OFF-${String(num).padStart(3, "0")}`;
@@ -15,6 +19,13 @@ function formatOfflineCode(num) {
 
 export async function POST(request) {
   try {
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json(
+        { error: "Forbidden cross-origin request." },
+        { status: 403 }
+      );
+    }
+
     const authed = await isAdminAuthenticated();
     if (!authed) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -22,10 +33,9 @@ export async function POST(request) {
 
     const envCheck = checkFirebaseEnv();
     if (!envCheck.ok) {
+      console.error("Missing Firebase Admin env vars:", envCheck.missing);
       return NextResponse.json(
-        {
-          error: `Missing Firebase Admin env vars: ${envCheck.missing.join(", ")}`,
-        },
+        { error: "Server database configuration is incomplete." },
         { status: 503 }
       );
     }
@@ -56,8 +66,8 @@ export async function POST(request) {
     }
 
     const batchLabel =
-      typeof body?.batchLabel === "string" && body.batchLabel.trim()
-        ? body.batchLabel.trim().slice(0, 80)
+      typeof body?.batchLabel === "string"
+        ? sanitizeText(body.batchLabel, 80) || null
         : null;
 
     const scores = computeAsrsScores(answers);
